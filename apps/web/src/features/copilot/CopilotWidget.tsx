@@ -145,7 +145,9 @@ export function CopilotWidget({ fullPage = false }: { fullPage?: boolean }) {
       return;
     }
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+      });
       const recorder = new MediaRecorder(stream);
       chunksRef.current = [];
       recorder.ondataavailable = (e) => {
@@ -156,6 +158,11 @@ export function CopilotWidget({ fullPage = false }: { fullPage?: boolean }) {
         setState("transcribing");
         const mime = recorder.mimeType || "audio/webm";
         const blob = new Blob(chunksRef.current, { type: mime });
+        if (blob.size < 1000) {
+          setError("Recording was too short or silent. Hold/speak for at least 1 second.");
+          setState("idle");
+          return;
+        }
         const form = new FormData();
         form.append("audio", blob, "voice.webm");
         form.append("language", lang);

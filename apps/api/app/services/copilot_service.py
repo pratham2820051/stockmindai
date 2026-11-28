@@ -531,9 +531,18 @@ async def transcribe_audio_file(file_bytes: bytes, filename: str, language: str 
             )
             resp.raise_for_status()
             payload = resp.json()
+            transcript = payload.get("text", "").strip()
+            # Filter out Whisper silence hallucinations like "." or empty punctuation
+            if not any(ch.isalnum() for ch in transcript):
+                return {
+                    "status": "no_speech",
+                    "transcript": "",
+                    "provider": f"groq:{settings.GROQ_WHISPER_MODEL}",
+                    "message": "No clear speech detected in the recording. Please speak closer to the mic or type your question.",
+                }
             return {
                 "status": "ok",
-                "transcript": payload.get("text", "").strip(),
+                "transcript": transcript,
                 "provider": f"groq:{settings.GROQ_WHISPER_MODEL}",
                 "message": "Transcription successful",
             }
