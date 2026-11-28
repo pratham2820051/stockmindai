@@ -1,0 +1,27 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+apps/api/.env
+*.key
+*.pem
+*.log
+logs/
+*.sqlite*
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+apps/api/app/ml/artifacts/*.joblib
+
+# Node / Frontend
+node_modules/
+apps/web/dist/
+apps/web/.env.local
+
+# OS / IDE
+.DS_Store
+Thumbs.db

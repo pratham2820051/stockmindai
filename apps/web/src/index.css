@@ -1,0 +1,45 @@
+@import "tailwindcss";
+
+:root {
+  --sm-primary: #6D5EF8;
+  --sm-primary-hover: #5B4AE6;
+  --sm-primary-soft: #EFEFFD;
+  --sm-secondary: #16A394;
+  --sm-secondary-soft: #E6F7F5;
+  --sm-bg: #FFFFFF;
+  --sm-surface: #F7F7F5;
+  --sm-border: #E5E7EB;
+  --sm-text: #171717;
+  --sm-text-muted: #6B7280;
+  --sm-warning: #D97706;
+  --sm-danger: #DC2626;
+  --sm-success: #059669;
+}
+
+body {
+  font-family: "Inter", system-ui, -apple-system, sans-serif;
+  background-color: var(--sm-bg);
+  color: var(--sm-text);
+}
+
+h1, h2, h3, h4, .font-display {
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  letter-spacing: -0.02em;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes copilotPulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(109, 94, 248, 0.35);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(109, 94, 248, 0);
+  }
+}
+
+.copilot-orb-pulse {
+  animation: copilotPulse 2.2s infinite ease-in-out;
+}
