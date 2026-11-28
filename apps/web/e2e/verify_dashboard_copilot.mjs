@@ -60,6 +60,11 @@ async function run() {
   await page.click('button[aria-label="Send"]');
   await page.waitForSelector('text=Inventory', { timeout: 25000 });
 
+  // 7b. Verify strict business-only refusal on out-of-scope prompt
+  await page.fill('input[placeholder*="dashboard"]', "Who is the president of India?");
+  await page.click('button[aria-label="Send"]');
+  await page.waitForSelector('text=I can only help with your StockMind business data', { timeout: 15000 });
+
   // 8. Responsive mobile layout check
   await page.setViewportSize({ width: 390, height: 844 });
   await page.waitForTimeout(500);

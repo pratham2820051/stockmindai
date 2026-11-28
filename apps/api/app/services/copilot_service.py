@@ -16,6 +16,13 @@ from app.services.analytics_service import (
     get_sales_trends,
     get_top_products,
 )
+from app.services.copilot_guard import (
+    CLARIFYING_PROMPT,
+    DOMAIN_REFUSAL,
+    answer_stockmind_help,
+    classify_copilot_intent,
+    validate_copilot_response,
+)
 from app.services.inventory_service import calculate_replenishment, generate_inventory_recommendations
 from app.services.returns_service import get_return_analytics
 
@@ -471,18 +478,37 @@ async def handle_copilot_chat(
 
     db.add(AssistantMessage(conversation_id=conv.id, role="user", content=message, language=language))
 
-    llm_res = await _call_llm_with_tools(db, message, language, history=history)
+    intent_class = classify_copilot_intent(message, has_dashboard_context=False)
     suggested_route = None
 
-    if llm_res is not None:
-        reply_text, tool_calls_used, cards = llm_res
-        mode = "llm_tool_calling"
+    if intent_class == "OUT_OF_SCOPE":
+        reply_text = DOMAIN_REFUSAL.get(language, DOMAIN_REFUSAL["en"])
+        tool_calls_used: List[Dict[str, Any]] = []
+        cards: List[Dict[str, Any]] = []
+        mode = "domain_guard_refusal"
+    elif intent_class == "AMBIGUOUS":
+        reply_text = CLARIFYING_PROMPT.get(language, CLARIFYING_PROMPT["en"])
+        tool_calls_used = []
+        cards = []
+        mode = "domain_guard_clarify"
+    elif intent_class == "STOCKMIND_HELP":
+        reply_text, suggested_route = answer_stockmind_help(message, language)
+        tool_calls_used = []
+        cards = []
+        mode = "stockmind_help"
     else:
-        tool_name, args, suggested_route = _route_intent_deterministically(message)
-        tool_data = execute_approved_tool(db, tool_name, args)
-        reply_text, cards = _format_grounded_response(tool_name, tool_data, language)
-        tool_calls_used = [{"tool": tool_name, "args": args}]
-        mode = "grounded_local_router"
+        llm_res = await _call_llm_with_tools(db, message, language, history=history)
+        if llm_res is not None:
+            reply_text, tool_calls_used, cards = llm_res
+            mode = "llm_tool_calling"
+        else:
+            tool_name, args, suggested_route = _route_intent_deterministically(message)
+            tool_data = execute_approved_tool(db, tool_name, args)
+            reply_text, cards = _format_grounded_response(tool_name, tool_data, language)
+            tool_calls_used = [{"tool": tool_name, "args": args}]
+            mode = "grounded_local_router"
+
+    reply_text, provenance = validate_copilot_response(reply_text, tool_calls=tool_calls_used)
 
     assistant_msg = AssistantMessage(
         conversation_id=conv.id,
@@ -502,6 +528,8 @@ async def handle_copilot_chat(
         "reply": reply_text,
         "language": language,
         "mode": mode,
+        "domain_intent": intent_class,
+        "provenance": provenance,
         "tool_calls": tool_calls_used,
         "data_cards": cards,
         "suggested_route": suggested_route,

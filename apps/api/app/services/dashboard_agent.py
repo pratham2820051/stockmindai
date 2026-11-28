@@ -15,6 +15,13 @@ from app.schemas.dashboard import (
     DashboardSpec,
     WidgetSpec,
 )
+from app.services.copilot_guard import (
+    CLARIFYING_PROMPT,
+    DOMAIN_REFUSAL,
+    answer_stockmind_help,
+    classify_copilot_intent,
+    validate_copilot_response,
+)
 from app.services.dashboard_analytics_service import (
     hydrate_dashboard_spec,
     hydrate_data_source,
@@ -861,10 +868,7 @@ async def handle_dashboard_chat(
 
     # Security: block prompt injection / SQL / secret extraction
     if _is_prompt_injection(message):
-        reply = (
-            "I can only build business intelligence dashboards from approved read-only StockMind analytics tools. "
-            "Arbitrary SQL, code execution, or environment configuration access is not permitted."
-        )
+        reply = DOMAIN_REFUSAL.get(language, DOMAIN_REFUSAL["en"])
         db.add(AssistantMessage(conversation_id=conv.id, role="assistant", content=reply, language=language))
         db.commit()
         return {
@@ -873,6 +877,7 @@ async def handle_dashboard_chat(
             "language": language,
             "mode": "security_guard",
             "intent": "blocked",
+            "domain_intent": "OUT_OF_SCOPE",
             "dashboard_spec": current_dashboard.model_dump() if current_dashboard else None,
             "datasets": {},
             "tool_calls": [],
@@ -892,7 +897,58 @@ async def handle_dashboard_chat(
             "language": language,
             "mode": "confirmation_guard",
             "intent": "confirmation_required",
+            "domain_intent": "BUSINESS_DATA",
             "dashboard_spec": current_dashboard.model_dump() if current_dashboard else None,
+            "datasets": {},
+            "tool_calls": [],
+        }
+
+    # Strict Business-Only Domain Classification (before LLM or tool execution)
+    domain_intent = classify_copilot_intent(message, has_dashboard_context=current_dashboard is not None)
+    if domain_intent == "OUT_OF_SCOPE":
+        refusal = DOMAIN_REFUSAL.get(language, DOMAIN_REFUSAL["en"])
+        db.add(AssistantMessage(conversation_id=conv.id, role="assistant", content=refusal, language=language))
+        db.commit()
+        return {
+            "conversation_id": conv.id,
+            "reply": refusal,
+            "language": language,
+            "mode": "domain_guard_refusal",
+            "intent": "out_of_scope",
+            "domain_intent": "OUT_OF_SCOPE",
+            "dashboard_spec": current_dashboard.model_dump() if current_dashboard else None,
+            "datasets": {},
+            "tool_calls": [],
+        }
+
+    if domain_intent == "AMBIGUOUS":
+        clarify = CLARIFYING_PROMPT.get(language, CLARIFYING_PROMPT["en"])
+        db.add(AssistantMessage(conversation_id=conv.id, role="assistant", content=clarify, language=language))
+        db.commit()
+        return {
+            "conversation_id": conv.id,
+            "reply": clarify,
+            "language": language,
+            "mode": "domain_guard_clarify",
+            "intent": "clarification_needed",
+            "domain_intent": "AMBIGUOUS",
+            "dashboard_spec": current_dashboard.model_dump() if current_dashboard else None,
+            "datasets": {},
+            "tool_calls": [],
+        }
+
+    if domain_intent == "STOCKMIND_HELP" and current_dashboard is None:
+        help_text, _route = answer_stockmind_help(message, language)
+        db.add(AssistantMessage(conversation_id=conv.id, role="assistant", content=help_text, language=language))
+        db.commit()
+        return {
+            "conversation_id": conv.id,
+            "reply": help_text,
+            "language": language,
+            "mode": "stockmind_help",
+            "intent": "informational",
+            "domain_intent": "STOCKMIND_HELP",
+            "dashboard_spec": None,
             "datasets": {},
             "tool_calls": [],
         }
@@ -949,6 +1005,7 @@ async def handle_dashboard_chat(
         reply_text = default_reply
 
     tool_calls = [{"tool": ds_id, "days": DATE_RANGE_TO_DAYS.get(spec.filters.date_range, 30)} for ds_id in datasets.keys()]
+    reply_text, provenance = validate_copilot_response(reply_text, tool_calls=tool_calls, datasets=datasets)
 
     assistant_msg = AssistantMessage(
         conversation_id=conv.id,
@@ -968,6 +1025,8 @@ async def handle_dashboard_chat(
         "language": language,
         "mode": mode,
         "intent": intent,
+        "domain_intent": domain_intent,
+        "provenance": provenance,
         "dashboard_spec": hydrated["spec"],
         "datasets": datasets,
         "tool_calls": tool_calls,
