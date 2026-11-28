@@ -15,6 +15,7 @@ import {
   Trash2,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { apiRequest } from "@/services/api";
@@ -40,22 +41,23 @@ interface ChatMessage {
 
 const STARTER_PROMPTS: Record<string, string[]> = {
   en: [
-    "Show my sales for the last 30 days.",
-    "Compare this week's sales with last week.",
-    "Show top 10 best-selling products and their revenue.",
-    "Which products should I restock next week?",
-    "Create a dashboard showing returns, inventory and forecast demand.",
-    "Build an executive dashboard for my store.",
+    "How can I increase my product sales?",
+    "What is my revenue today?",
+    "Show my top 10 products.",
+    "Create a bar chart of top 10 products.",
+    "Create an executive dashboard.",
   ],
   hi: [
-    "पिछले 30 दिनों की बिक्री दिखाएं।",
-    "अगले हफ्ते कौन से उत्पाद रीस्टॉक करने चाहिए?",
-    "मेरे स्टोर का एग्जीक्यूटिव डैशबोर्ड बनाएं।",
+    "मेरी बिक्री कैसे बढ़ेगी?",
+    "आज मेरा राजस्व कितना है?",
+    "मेरी बिक्री का ग्राफ दिखाओ।",
+    "मेरे स्टोर का डैशबोर्ड बनाएं।",
   ],
   kn: [
-    "ಕಳೆದ 30 ದಿನಗಳ ಮಾರಾಟವನ್ನು ತೋರಿಸಿ.",
-    "ಮುಂದಿನ ವಾರ ಯಾವ ಉತ್ಪನ್ನಗಳನ್ನು ಮರುಪೂರಣ ಮಾಡಬೇಕು?",
-    "ನನ್ನ ಅಂಗಡಿಗೆ ಎಕ್ಸಿಕ್ಯೂಟಿವ್ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ನಿರ್ಮಿಸಿ.",
+    "ನನ್ನ ಮಾರಾಟ ಹೆಚ್ಚಿಸಲು ಏನು ಮಾಡಬೇಕು?",
+    "ಇಂದಿನ ಆದಾಯ ಎಷ್ಟು?",
+    "ನನ್ನ ಮಾರಾಟದ ಗ್ರಾಫ್ ತೋರಿಸಿ.",
+    "ನನ್ನ ಅಂಗಡಿಗೆ ಡ್ಯಾಶ್‌ಬೋರ್ಡ್ ನಿರ್ಮಿಸಿ.",
   ],
 };
 
@@ -93,6 +95,7 @@ export function SellerCopilotPage() {
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<BlobPart[]>([]);
+  const requestSeqRef = useRef(0);
 
   const { data: savedDashboards = [] } = useQuery<SavedDashboardItem[]>({
     queryKey: ["saved-dashboards"],
@@ -113,12 +116,13 @@ export function SellerCopilotPage() {
 
   const sendPrompt = async (promptText: string, isVoice = false) => {
     const trimmed = promptText.trim();
-    if (!trimmed || thinking) return;
+    if (!trimmed) return;
+    const seq = ++requestSeqRef.current;
     setError(null);
     setInput("");
     setMessages((prev) => [
       ...prev,
-      { id: `u-${Date.now()}`, role: "user", content: isVoice ? `🎙️ "${trimmed}"` : trimmed },
+      { id: `u-${Date.now()}-${seq}`, role: "user", content: isVoice ? `🎙️ "${trimmed}"` : trimmed },
     ]);
     setThinking(true);
 
@@ -129,6 +133,7 @@ export function SellerCopilotPage() {
         language: string;
         mode: string;
         intent: string;
+        visualization_requested?: boolean;
         dashboard_spec: DashboardSpec | null;
         datasets: Record<string, any>;
         tool_calls: Array<{ tool: string }>;
@@ -142,8 +147,11 @@ export function SellerCopilotPage() {
         }),
       });
 
+      if (seq !== requestSeqRef.current) return;
       setConversationId(res.conversation_id);
-      if (res.dashboard_spec) {
+
+      // Only open/update visualization when explicitly requested!
+      if (res.visualization_requested && res.dashboard_spec) {
         setActiveSpec(res.dashboard_spec);
         setActiveDatasets(res.datasets || {});
         setActiveSavedId(null);
@@ -152,19 +160,26 @@ export function SellerCopilotPage() {
       setMessages((prev) => [
         ...prev,
         {
-          id: `a-${Date.now()}`,
+          id: `a-${Date.now()}-${seq}`,
           role: "assistant",
           content: res.reply,
           mode: res.mode,
           tools: (res.tool_calls || []).map((t) => t.tool),
-          suggestedQuestions: res.dashboard_spec?.suggested_questions || [],
+          suggestedQuestions:
+            res.visualization_requested && res.dashboard_spec?.suggested_questions
+              ? res.dashboard_spec.suggested_questions
+              : [],
         },
       ]);
       speakText(res.reply, res.language || lang);
     } catch (err: any) {
-      setError(err.message || "Failed to generate dashboard");
+      if (seq === requestSeqRef.current) {
+        setError(err.message || "Failed to reach StockMind Copilot");
+      }
     } finally {
-      setThinking(false);
+      if (seq === requestSeqRef.current) {
+        setThinking(false);
+      }
     }
   };
 
@@ -387,11 +402,15 @@ export function SellerCopilotPage() {
         </div>
       )}
 
-      {/* Two-Column Workspace: Left Chat, Right Dynamic Dashboard */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Left Column: AI Chat */}
+      {/* Primary Chat Workspace; opens 2-column split only when visualization is requested */}
+      <div className={activeSpec ? "grid grid-cols-1 lg:grid-cols-12 gap-5 items-start" : "max-w-4xl mx-auto"}>
+        {/* Chat Column */}
         {!maximized && (
-          <div className="lg:col-span-4 flex flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-sm overflow-hidden h-[560px] lg:h-[calc(100vh-170px)]">
+          <div
+            className={`${
+              activeSpec ? "lg:col-span-4" : "w-full"
+            } flex flex-col rounded-2xl border border-[#E5E7EB] bg-white shadow-sm overflow-hidden h-[560px] lg:h-[calc(100vh-170px)]`}
+          >
             <div className="flex items-center justify-between border-b border-[#E5E7EB] bg-gradient-to-r from-[#6D5EF8] to-[#16A394] px-4 py-3 text-white">
               <div className="flex items-center gap-2.5">
                 <div className="flex h-8 w-8 items-center justify-center rounded-full bg-white/20">
@@ -441,7 +460,7 @@ export function SellerCopilotPage() {
                         : "bg-white border border-[#E5E7EB] text-[#171717] rounded-bl-sm shadow-xs"
                     }`}
                   >
-                    <div>{m.content}</div>
+                    <div className="whitespace-pre-line">{m.content}</div>
                     {m.tools && m.tools.length > 0 && (
                       <div className="mt-2 flex flex-wrap gap-1">
                         {m.tools.map((tName, i) => (
@@ -535,35 +554,9 @@ export function SellerCopilotPage() {
           </div>
         )}
 
-        {/* Right Column: Dynamic Dashboard Canvas */}
-        <div className={`${maximized ? "lg:col-span-12" : "lg:col-span-8"} space-y-4`}>
-          {!activeSpec ? (
-            <div className="rounded-2xl border border-dashed border-[#E5E7EB] bg-white p-10 text-center space-y-4">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#EFEFFD] text-[#6D5EF8]">
-                <Sparkles className="h-6 w-6" />
-              </div>
-              <div>
-                <h2 className="font-display text-lg font-bold text-[#171717]">
-                  Your Dynamic BI Dashboard Appears Here
-                </h2>
-                <p className="text-xs text-[#6B7280] max-w-md mx-auto mt-1">
-                  Ask the Copilot on the left to build a sales, inventory, return, forecast, or executive dashboard—or pick a quick template below.
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                {STARTER_PROMPTS.en.slice(0, 4).map((q) => (
-                  <button
-                    key={q}
-                    type="button"
-                    onClick={() => sendPrompt(q)}
-                    className="rounded-full border border-[#E5E7EB] bg-[#F7F7F5] px-3.5 py-1.5 text-xs font-medium text-[#171717] hover:border-[#6D5EF8] hover:text-[#6D5EF8] transition"
-                  >
-                    {q}
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
+        {/* Right Column: Dynamic Visualization / Dashboard Canvas (only when requested or opened) */}
+        {activeSpec && (
+          <div className={`${maximized ? "lg:col-span-12" : "lg:col-span-8"} space-y-4`}>
             <div className="space-y-4">
               {/* Dashboard Header & Controls */}
               <div className="rounded-2xl border border-[#E5E7EB] bg-white p-4 flex flex-wrap items-center justify-between gap-3">
@@ -600,6 +593,19 @@ export function SellerCopilotPage() {
                   >
                     {maximized ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                   </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveSpec(null);
+                      setActiveDatasets({});
+                      setActiveSavedId(null);
+                      setMaximized(false);
+                    }}
+                    className="inline-flex items-center gap-1 rounded-xl border border-[#E5E7EB] bg-white px-2.5 py-1.5 text-xs font-medium text-[#6B7280] hover:text-[#DC2626] hover:border-red-200 transition"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                    Close Visualization
+                  </button>
                 </div>
               </div>
 
@@ -634,8 +640,8 @@ export function SellerCopilotPage() {
                 loading={hydrating || thinking}
               />
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </div>
   );

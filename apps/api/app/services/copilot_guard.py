@@ -4,7 +4,8 @@ from typing import Any, Dict, List, Literal, Optional
 from app.core.config import get_settings
 
 IntentType = Literal[
-    "BUSINESS_DATA",
+    "TEXT_ANSWER",
+    "VISUALIZATION_REQUEST",
     "DASHBOARD_REQUEST",
     "STOCKMIND_HELP",
     "OUT_OF_SCOPE",
@@ -37,8 +38,9 @@ _OUT_OF_SCOPE_KEYWORDS = (
     "राष्ट्रपति", "प्रधानमंत्री", "चुनाव", "राजधानी", "ರಾಷ್ಟ್ರಪತಿ", "ಪ್ರಧಾನಿ", "ಚುನಾವಣೆ", "ರಾಜಧಾನಿ",
     # Sports
     "cricket", "football", "ipl", "world cup", "match score", "tennis", "nba", "fifa", "क्रिकेट", "स्कोर", "ಕ್ರಿಕೆಟ್", "ಸ್ಕೋರ್",
-    # Entertainment / Jokes / General Chat
+    # Entertainment / Jokes / General Chat / General AI
     "movie", "song", "actor", "actress", "celebrity", "netflix", "tell me a joke", "joke", "poem", "story", "recipe",
+    "chatgpt", "what is gpt", "claude ai", "gemini ai",
     "फिल्म", "गाना", "चुटकुला", "जोक", "कहानी", "ಸಿನಿಮಾ", "ಹಾಡು", "ಜೋಕ್", "ಕಥೆ",
     # Coding / Homework / External News
     "sorting algorithm", "python algorithm", "binary search", "leetcode", "homework", "essay", "write a python",
@@ -62,17 +64,6 @@ _BUSINESS_KEYWORDS = (
     "ಮಾರಾಟ", "ಆದಾಯ", "ಆರ್ಡರ್", "ಉತ್ಪನ್ನ", "ದಾಸ್ತಾನು", "ಸ್ಟಾಕ್", "ಮರುಪೂರಣ", "ರಿಟರ್ನ್", "ವಾಪಸ್", "ಮುನ್ಸೂಚನೆ", "ಬೇಡಿಕೆ", "ವರ್ಗ", "ಬೆಲೆ", "ಡ್ಯಾಶ್",
 )
 
-_DASHBOARD_KEYWORDS = (
-    "dashboard", "chart", "graph", "line chart", "bar chart", "area chart", "pie chart",
-    "table", "kpi", "visual", "plot", "report", "डैशबोर्ड", "चार्ट", "ಡ್ಯಾಶ್‌ಬೋರ್ಡ್", "ಚಾರ್ಟ್",
-)
-
-_FOLLOWUP_MODIFIER_KEYWORDS = (
-    "change this", "switch to", "convert to", "filter", "top 5", "top 10", "only ",
-    "last 7", "last 14", "last 30", "last 60", "last 90", "previous month", "last month",
-    "last week", "remove ", "hide ", "add ", "beside ", "explain this", "explain my",
-)
-
 _HELP_KEYWORDS = (
     r"\bhow do i\b", r"\bhow to\b", r"\bstockmind\b", r"\bwhere is\b", r"\bwhere can i\b",
     r"\badd a product\b", r"\bcreate product\b", r"\bupload csv\b", r"\bhadoop\b",
@@ -88,39 +79,159 @@ _AMBIGUOUS_PHRASES = {
 
 def _normalize_obfuscation(text: str) -> str:
     lowered = text.lower().strip()
-    # Collapse single-letter spacing obfuscation like "w e a t h e r" -> "weather"
     collapsed = re.sub(r"(?<=\b[a-z])\s+(?=[a-z]\b)", "", lowered)
     return f"{lowered} {collapsed}"
 
 
-def classify_copilot_intent(message: str, has_dashboard_context: bool = False) -> IntentType:
+_EXPLICIT_DASHBOARD_PATTERNS = (
+    r"\bdashboard\b",
+    r"\bexecutive report\b",
+    r"\bvisual report\b",
+    "डैशबोर्ड",
+    "ಡ್ಯಾಶ್",
+)
+
+_EXPLICIT_CHART_PATTERNS = (
+    r"\bchart\b",
+    r"\bgraph\b",
+    r"\bplot\b",
+    r"\bvisuali[sz]e\b",
+    r"\bvisualization\b",
+    r"\bhistogram\b",
+    r"\bscatter\b",
+    r"\bdonut\b",
+    r"\bpie\b",
+    "ग्राफ",
+    "चार्ट",
+    "ಗ್ರಾಫ್",
+    "ಚಾರ್ಟ್",
+)
+
+_EXPLAIN_PATTERNS = (
+    r"\bexplain this\b",
+    r"\bexplain the graph\b",
+    r"\bexplain my forecast chart\b",
+    r"\bexplain that chart\b",
+    r"\bwhat does this (chart|graph|dashboard) show\b",
+)
+
+
+def _detect_requested_chart_type(combined: str) -> Optional[str]:
+    if "pie" in combined or "donut" in combined:
+        return "pie_chart"
+    if "bar" in combined:
+        return "bar_chart"
+    if "line" in combined:
+        return "line_chart"
+    if "area" in combined:
+        return "area_chart"
+    if "compare" in combined or "comparison" in combined or "vs " in combined:
+        return "comparison_chart"
+    if "forecast" in combined:
+        return "forecast_chart"
+    return None
+
+
+def analyze_copilot_request(message: str, has_active_visualization: bool = False) -> Dict[str, Any]:
     combined = _normalize_obfuscation(message)
 
     # 1. Fail-closed on any out-of-scope topic, injection, or non-business request
     if any(kw in combined for kw in _OUT_OF_SCOPE_KEYWORDS):
-        return "OUT_OF_SCOPE"
+        return {
+            "intent": "OUT_OF_SCOPE",
+            "visualization_requested": False,
+            "requested_chart_type": None,
+            "is_explain_only": False,
+            "is_followup_edit": False,
+        }
 
-    # 2. Platform help / navigation questions (word-boundary safe)
+    # 2. Explain existing graph/chart -> TEXT_ANSWER only (no new chart)
+    if any(re.search(p, combined) for p in _EXPLAIN_PATTERNS):
+        return {
+            "intent": "TEXT_ANSWER",
+            "visualization_requested": False,
+            "requested_chart_type": None,
+            "is_explain_only": True,
+            "is_followup_edit": False,
+        }
+
+    # 3. Platform help / navigation questions
     if any((re.search(kw, combined) if kw.startswith(r"\b") else kw in combined) for kw in _HELP_KEYWORDS):
-        return "STOCKMIND_HELP"
+        return {
+            "intent": "STOCKMIND_HELP",
+            "visualization_requested": False,
+            "requested_chart_type": None,
+            "is_explain_only": False,
+            "is_followup_edit": False,
+        }
 
     has_business = any(kw in combined for kw in _BUSINESS_KEYWORDS)
-    has_dashboard = any(kw in combined for kw in _DASHBOARD_KEYWORDS)
-    has_followup = has_dashboard_context and any(kw in combined for kw in _FOLLOWUP_MODIFIER_KEYWORDS)
+    explicit_dashboard = any((re.search(p, combined) if p.startswith(r"\b") else p in combined) for p in _EXPLICIT_DASHBOARD_PATTERNS)
+    explicit_chart = any((re.search(p, combined) if p.startswith(r"\b") else p in combined) for p in _EXPLICIT_CHART_PATTERNS)
+    chart_type = _detect_requested_chart_type(combined)
 
-    if has_dashboard or has_followup:
-        return "DASHBOARD_REQUEST"
+    # Follow-up modification only when an active visualization exists and user explicitly modifies/filters it
+    followup_edit_patterns = (
+        r"\bchange this\b", r"\bswitch to\b", r"\bconvert to\b", r"\bmake it a\b",
+        r"\badd a\b", r"\badd return\b", r"\badd forecast\b", r"\bremove\b", r"\bhide\b",
+        r"\bfilter this\b", r"\bshow only\b",
+    )
+    is_followup_edit = has_active_visualization and (
+        any(re.search(p, combined) for p in followup_edit_patterns)
+        or (explicit_chart and any(k in combined for k in ("change", "switch", "convert", "to a", "add")))
+        or ("compare" in combined and "with" in combined and any(k in combined for k in ("it", "this")))
+    )
+
+    if explicit_dashboard:
+        return {
+            "intent": "DASHBOARD_REQUEST",
+            "visualization_requested": True,
+            "requested_chart_type": chart_type,
+            "is_explain_only": False,
+            "is_followup_edit": is_followup_edit,
+        }
+
+    if explicit_chart or is_followup_edit:
+        return {
+            "intent": "VISUALIZATION_REQUEST",
+            "visualization_requested": True,
+            "requested_chart_type": chart_type,
+            "is_explain_only": False,
+            "is_followup_edit": is_followup_edit,
+        }
 
     if has_business:
-        return "BUSINESS_DATA"
+        return {
+            "intent": "TEXT_ANSWER",
+            "visualization_requested": False,
+            "requested_chart_type": None,
+            "is_explain_only": False,
+            "is_followup_edit": False,
+        }
 
-    # 3. Short greeting / vague prompt -> clarifying question
     cleaned = re.sub(r"[^\w\s\u0900-\u097F\u0C80-\u0CFF]", "", message.lower()).strip()
-    if cleaned in _AMBIGUOUS_PHRASES or len(cleaned.split()) <= 2 and any(w in cleaned for w in ("this", "that", "it", "info", "data")):
-        return "AMBIGUOUS"
+    if cleaned in _AMBIGUOUS_PHRASES or (
+        len(cleaned.split()) <= 2 and any(w in cleaned for w in ("this", "that", "it", "info", "data"))
+    ):
+        return {
+            "intent": "AMBIGUOUS",
+            "visualization_requested": False,
+            "requested_chart_type": None,
+            "is_explain_only": False,
+            "is_followup_edit": False,
+        }
 
-    # 4. Default fail-closed for unrelated general knowledge
-    return "OUT_OF_SCOPE"
+    return {
+        "intent": "OUT_OF_SCOPE",
+        "visualization_requested": False,
+        "requested_chart_type": None,
+        "is_explain_only": False,
+        "is_followup_edit": False,
+    }
+
+
+def classify_copilot_intent(message: str, has_dashboard_context: bool = False) -> IntentType:
+    return analyze_copilot_request(message, has_active_visualization=has_dashboard_context)["intent"]
 
 
 def answer_stockmind_help(message: str, language: str = "en") -> tuple[str, str]:

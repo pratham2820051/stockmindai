@@ -1,5 +1,5 @@
 import { useEffect } from "react";
-import { Link, NavLink, Outlet, useNavigate } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import {
   BadgePercent,
   BarChart3,
@@ -25,6 +25,7 @@ export function SellerLayout() {
   const { t } = useTranslation();
   const { user, loading, logout } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
 
   useEffect(() => {
     if (!loading && (!user || (user.role !== "seller" && user.role !== "admin"))) {
@@ -139,7 +140,7 @@ export function SellerLayout() {
         </main>
       </div>
 
-      <CopilotWidget />
+      {location.pathname !== "/seller/copilot" && <CopilotWidget />}
     </div>
   );
 }
