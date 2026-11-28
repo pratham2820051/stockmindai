@@ -62,6 +62,11 @@ async def basic_rate_limit(request: Request, call_next):
     return response
 
 
+@app.get("/")
+def root_status():
+    return {"status": "ok", "service": "stockmind-api", "health": "/health", "docs": "/docs"}
+
+
 @app.get("/health")
 def health_check():
     return {"status": "ok", "service": "stockmind-api"}
