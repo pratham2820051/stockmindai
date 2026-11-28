@@ -207,7 +207,9 @@ def seller_list_orders(
     _seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
 ):
-    q = db.query(Order).options(joinedload(Order.items))
+    q = db.query(Order).options(
+        joinedload(Order.items).joinedload(OrderItem.product).joinedload(Product.images)
+    )
     if status_filter:
         q = q.filter(Order.status == status_filter)
     return q.order_by(desc(Order.created_at)).limit(limit).all()

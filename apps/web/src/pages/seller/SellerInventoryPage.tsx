@@ -43,7 +43,16 @@ export function SellerInventoryPage() {
                 return (
                   <tr key={p.id}>
                     <td className="p-3 font-mono text-[#6B7280]">{p.sku}</td>
-                    <td className="p-3 font-semibold">{p.name}</td>
+                    <td className="p-3 font-semibold">
+                      <div className="flex items-center gap-3">
+                        <img
+                          src={p.images[0]?.url || "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=200&q=80"}
+                          alt={p.name}
+                          className="h-10 w-10 rounded-lg object-cover bg-[#F7F7F5] border border-[#E5E7EB] shrink-0"
+                        />
+                        <span>{p.name}</span>
+                      </div>
+                    </td>
                     <td className="p-3">{p.category_name}</td>
                     <td className="p-3 text-right font-bold">{p.stock_quantity}</td>
                     <td className="p-3 text-right">{p.reorder_point}</td>

@@ -78,6 +78,12 @@ class OrderItem(Base):
     order: Mapped["Order"] = relationship("Order", back_populates="items")
     product: Mapped["Product"] = relationship("Product")
 
+    @property
+    def image_url(self) -> str:
+        if self.product and self.product.images:
+            return sorted(self.product.images, key=lambda i: i.sort_order)[0].url
+        return ""
+
 
 class Payment(Base):
     __tablename__ = "payments"

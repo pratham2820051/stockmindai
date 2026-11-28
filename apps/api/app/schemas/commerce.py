@@ -61,6 +61,7 @@ class OrderItemOut(BaseModel):
     unit_price: Decimal
     quantity: int
     line_total: Decimal
+    image_url: str = ""
     model_config = {"from_attributes": True}
 
 

@@ -49,7 +49,29 @@ export function SellerOrdersPage() {
                     <div>{o.customer_name}</div>
                     <div className="text-[11px] text-[#6B7280]">{o.customer_email}</div>
                   </td>
-                  <td className="p-3">{o.items.reduce((acc, i) => acc + i.quantity, 0)} units</td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-2.5">
+                      {o.items[0] && (
+                        <img
+                          src={
+                            o.items[0].image_url ||
+                            "https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?auto=format&fit=crop&w=200&q=80"
+                          }
+                          alt={o.items[0].product_name}
+                          className="h-9 w-9 rounded-lg object-cover bg-[#F7F7F5] border border-[#E5E7EB] shrink-0"
+                        />
+                      )}
+                      <div>
+                        <div className="font-medium text-[#171717] line-clamp-1 max-w-[180px]">
+                          {o.items[0]?.product_name || "Order items"}
+                        </div>
+                        <div className="text-[11px] text-[#6B7280]">
+                          {o.items.reduce((acc, i) => acc + i.quantity, 0)} units
+                          {o.items.length > 1 ? ` (+${o.items.length - 1} more)` : ""}
+                        </div>
+                      </div>
+                    </div>
+                  </td>
                   <td className="p-3 uppercase text-[11px]">{o.payment_status}</td>
                   <td className="p-3 text-right font-semibold">{formatINR(o.total_amount)}</td>
                   <td className="p-3">
