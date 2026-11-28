@@ -43,3 +43,43 @@ h1, h2, h3, h4, .font-display {
 .copilot-orb-pulse {
   animation: copilotPulse 2.2s infinite ease-in-out;
 }
+
+@keyframes heroSlideUp {
+  0% {
+    transform: translateY(0%);
+  }
+  100% {
+    transform: translateY(-50%);
+  }
+}
+
+@keyframes heroSlideDown {
+  0% {
+    transform: translateY(-50%);
+  }
+  100% {
+    transform: translateY(0%);
+  }
+}
+
+.hero-marquee-up {
+  animation: heroSlideUp 24s linear infinite;
+  will-change: transform;
+}
+
+.hero-marquee-down {
+  animation: heroSlideDown 24s linear infinite;
+  will-change: transform;
+}
+
+.hero-marquee-col:hover .hero-marquee-up,
+.hero-marquee-col:hover .hero-marquee-down {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-marquee-up,
+  .hero-marquee-down {
+    animation: none;
+  }
+}

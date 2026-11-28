@@ -202,17 +202,16 @@ def get_sales_trends(db: Session, granularity: str = "daily", days: int = 30) ->
     ]
 
 
-def get_customer_analytics(db: Session) -> Dict[str, Any]:
-    rows = (
-        db.query(
-            Order.customer_email,
-            func.count(Order.id).label("order_count"),
-            func.sum(Order.total_amount).label("total_spent"),
-        )
-        .filter(Order.status != "cancelled")
-        .group_by(Order.customer_email)
-        .all()
-    )
+def get_customer_analytics(db: Session, days: int | None = None) -> Dict[str, Any]:
+    query = db.query(
+        Order.customer_email,
+        func.count(Order.id).label("order_count"),
+        func.sum(Order.total_amount).label("total_spent"),
+    ).filter(Order.status != "cancelled")
+    if days is not None:
+        cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+        query = query.filter(Order.created_at >= cutoff)
+    rows = query.group_by(Order.customer_email).all()
     unique_customers = len(rows)
     repeat_customers = sum(1 for r in rows if int(r.order_count) > 1)
     total_orders = sum(int(r.order_count) for r in rows)

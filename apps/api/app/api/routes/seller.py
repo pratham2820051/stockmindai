@@ -74,12 +74,13 @@ def seller_sales_analytics(
     _seller: User = Depends(require_seller),
     db: Session = Depends(get_db),
 ):
+    customer_days = {"daily": 1, "weekly": 7, "monthly": 30}[granularity]
     return {
         "top_products": get_top_products(db, limit=10, days=days),
         "bottom_products": get_bottom_products(db, limit=10, days=days),
         "categories": get_category_performance(db),
         "trends": get_sales_trends(db, granularity=granularity, days=days),
-        "customers": get_customer_analytics(db),
+        "customers": get_customer_analytics(db, days=customer_days),
     }
 
 

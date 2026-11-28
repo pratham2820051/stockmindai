@@ -37,12 +37,18 @@ export function HomePage() {
     queryFn: () => apiRequest("/recommendations/home"),
   });
 
+  const heroItems = featured?.items ?? [];
+  const leftColItems = heroItems.filter((_, idx) => idx % 2 === 0);
+  const rightColItems = heroItems.filter((_, idx) => idx % 2 === 1);
+  const col1 = leftColItems.length > 0 ? leftColItems : heroItems;
+  const col2 = rightColItems.length > 0 ? rightColItems : heroItems;
+
   return (
     <div>
       {/* Hero Banner */}
       <section className="relative overflow-hidden bg-gradient-to-br from-[#F5F3FF] via-white to-[#E6F7F5] border-b border-[#E5E7EB]">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20 grid grid-cols-1 lg:grid-cols-2 gap-10 items-center">
-          <div>
+        <div className="mx-auto max-w-7xl px-4 py-10 sm:px-6 lg:py-12 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
+          <div className="flex flex-col items-center text-center lg:items-start lg:text-left">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-[#EFEFFD] px-3 py-1 text-xs font-semibold text-[#6D5EF8]">
               <Sparkles className="h-3.5 w-3.5" />
               Handcrafted Indian D2C Fashion & Lifestyle
@@ -53,7 +59,7 @@ export function HomePage() {
             <p className="mt-4 text-base text-[#6B7280] max-w-xl leading-relaxed">
               Shop curated Indian handloom kurtas, linen shirts, sarees, and footwear—backed by StockMind AI's return-aware demand intelligence.
             </p>
-            <div className="mt-7 flex flex-wrap gap-3">
+            <div className="mt-7 flex flex-wrap justify-center lg:justify-start gap-3">
               <Link
                 to="/shop"
                 className="inline-flex items-center gap-2 rounded-full bg-[#6D5EF8] px-6 py-3 text-sm font-semibold text-white shadow-sm hover:bg-[#5B4AE6] transition"
@@ -67,7 +73,7 @@ export function HomePage() {
                 Explore Seller OS
               </Link>
             </div>
-            <div className="mt-8 flex flex-wrap gap-6 text-xs text-[#6B7280]">
+            <div className="mt-7 flex flex-wrap justify-center lg:justify-start gap-6 text-xs text-[#6B7280]">
               <span className="inline-flex items-center gap-1.5">
                 <CheckCircle2 className="h-4 w-4 text-[#16A394]" /> Real-time Stock Sync
               </span>
@@ -80,26 +86,60 @@ export function HomePage() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4">
-            {(featured?.items ?? []).slice(0, 4).map((p) => (
-              <Link
-                key={p.id}
-                to={`/products/${p.slug}`}
-                className="group rounded-2xl border border-[#E5E7EB] bg-white p-2.5 shadow-xs hover:shadow-md transition"
-              >
-                <div className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F7F7F5]">
-                  <img
-                    src={p.images[0]?.url}
-                    alt={p.name}
-                    className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
-                  />
+          <div className="relative h-[420px] sm:h-[460px] lg:h-[500px] overflow-hidden">
+            <div className="pointer-events-none absolute inset-x-0 top-0 z-10 h-10 bg-gradient-to-b from-[#F5F3FF]/90 via-[#F5F3FF]/40 to-transparent" />
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-10 h-10 bg-gradient-to-t from-[#EFF9F8]/95 via-[#EFF9F8]/40 to-transparent" />
+            <div className="grid grid-cols-2 gap-4 h-full">
+              <div className="hero-marquee-col overflow-hidden h-full">
+                <div className="hero-marquee-up flex flex-col">
+                  {[...col1, ...col1].map((p, idx) => (
+                    <div key={`col1-${p.id}-${idx}`} className="pb-4 shrink-0">
+                      <Link
+                        to={`/products/${p.slug}`}
+                        className="block group rounded-2xl border border-[#E5E7EB] bg-white p-2.5 shadow-xs hover:shadow-md transition"
+                      >
+                        <div className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F7F7F5]">
+                          <img
+                            src={p.images[0]?.url || FALLBACK_IMG}
+                            alt={p.name}
+                            className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+                          />
+                        </div>
+                        <div className="mt-2.5 px-1">
+                          <div className="text-xs font-semibold truncate">{p.name}</div>
+                          <div className="text-xs font-bold text-[#6D5EF8] tabular-nums mt-0.5">{formatINR(p.price)}</div>
+                        </div>
+                      </Link>
+                    </div>
+                  ))}
                 </div>
-                <div className="mt-2.5 px-1">
-                  <div className="text-xs font-semibold truncate">{p.name}</div>
-                  <div className="text-xs font-bold text-[#6D5EF8] tabular-nums mt-0.5">{formatINR(p.price)}</div>
+              </div>
+
+              <div className="hero-marquee-col overflow-hidden h-full">
+                <div className="hero-marquee-down flex flex-col">
+                  {[...col2, ...col2].map((p, idx) => (
+                    <div key={`col2-${p.id}-${idx}`} className="pb-4 shrink-0">
+                      <Link
+                        to={`/products/${p.slug}`}
+                        className="block group rounded-2xl border border-[#E5E7EB] bg-white p-2.5 shadow-xs hover:shadow-md transition"
+                      >
+                        <div className="aspect-[4/5] overflow-hidden rounded-xl bg-[#F7F7F5]">
+                          <img
+                            src={p.images[0]?.url || FALLBACK_IMG}
+                            alt={p.name}
+                            className="h-full w-full object-cover group-hover:scale-105 transition duration-300"
+                          />
+                        </div>
+                        <div className="mt-2.5 px-1">
+                          <div className="text-xs font-semibold truncate">{p.name}</div>
+                          <div className="text-xs font-bold text-[#6D5EF8] tabular-nums mt-0.5">{formatINR(p.price)}</div>
+                        </div>
+                      </Link>
+                    </div>
+                  ))}
                 </div>
-              </Link>
-            ))}
+              </div>
+            </div>
           </div>
         </div>
       </section>
