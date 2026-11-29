@@ -1,6 +1,8 @@
 const API_BASE =
   import.meta.env.VITE_API_URL ||
-  `http://${typeof window !== "undefined" ? window.location.hostname : "127.0.0.1"}:8000/api/v1`;
+  (typeof window !== "undefined" && window.location.protocol === "https:"
+    ? "https://stockmindai-22x0.onrender.com/api/v1"
+    : `http://${typeof window !== "undefined" ? window.location.hostname : "127.0.0.1"}:8000/api/v1`);
 
 function getCartSessionId(): string {
   let sid = localStorage.getItem("sm_cart_session");
