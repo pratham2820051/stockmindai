@@ -1,0 +1,11 @@
+apps/api
+data
+docs
+scripts
+supabase
+.venv
+__pycache__
+*.pyc
+render.yaml
+docker-compose.yml
+wrangler.jsonc
