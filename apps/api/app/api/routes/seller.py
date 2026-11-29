@@ -20,7 +20,11 @@ from app.services.analytics_service import (
     get_top_products,
     import_hadoop_sales_data,
 )
-from app.services.inventory_service import calculate_replenishment, generate_inventory_recommendations
+from app.services.inventory_service import (
+    calculate_replenishment,
+    generate_inventory_recommendations,
+    get_product_stock_plan,
+)
 from app.services.returns_service import (
     create_return_request,
     get_return_analytics,
@@ -227,6 +231,18 @@ def seller_return_predictions(_seller: User = Depends(require_seller), db: Sessi
 @router.get("/inventory/recommendations")
 def seller_inventory_recommendations(_seller: User = Depends(require_seller), db: Session = Depends(get_db)):
     return {"items": generate_inventory_recommendations(db)}
+
+
+@router.get("/inventory/recommendations/{product_id}")
+def seller_product_stock_plan(
+    product_id: int,
+    _seller: User = Depends(require_seller),
+    db: Session = Depends(get_db),
+):
+    plan = get_product_stock_plan(db, product_id)
+    if not plan:
+        raise HTTPException(status_code=404, detail="Product not found")
+    return plan
 
 
 @router.post("/inventory/simulate")

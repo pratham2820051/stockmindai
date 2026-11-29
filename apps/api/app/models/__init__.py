@@ -12,6 +12,7 @@ from app.models.intelligence import (
     InventoryRecommendation,
 )
 from app.models.assistant import AssistantConversation, AssistantMessage
+from app.models.competitor import CompetitorListing
 from app.models.dashboard import SavedDashboard
 from app.models.phase5 import (
     CustomerEvent,
@@ -45,6 +46,7 @@ __all__ = [
     "InventoryRecommendation",
     "AssistantConversation",
     "AssistantMessage",
+    "CompetitorListing",
     "SavedDashboard",
     "CustomerEvent",
     "PriceChangeLog",

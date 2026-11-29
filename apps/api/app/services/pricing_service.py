@@ -18,7 +18,7 @@ def analyze_product_pricing(
 ) -> List[Dict[str, Any]]:
     products = (
         db.query(Product)
-        .options(joinedload(Product.category))
+        .options(joinedload(Product.category), joinedload(Product.images))
         .filter(Product.is_active == True)
         .all()
     )
@@ -109,12 +109,14 @@ def analyze_product_pricing(
             else None
         )
 
+        sorted_imgs = sorted(p.images, key=lambda im: im.sort_order) if p.images else []
         out.append(
             {
                 "product_id": p.id,
                 "name": p.name,
                 "sku": p.sku,
                 "category": p.category.name if p.category else "",
+                "image_url": sorted_imgs[0].url if sorted_imgs else None,
                 "current_price": price,
                 "cost_price": cost if has_cost else None,
                 "gross_margin_pct": gross_margin_pct,
